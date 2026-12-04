@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 const BUCKET = 'angus-click-tracking';
-const CAMPAIGN = 'angus-open-house-2026-11';
+const CAMPAIGN = 'angus-regional-2026-12';
+const CAMPAIGNS = new Set([CAMPAIGN, 'angus-open-house-2026-11']);
+const eventPath=(campaign,kind,mode)=>campaign==='angus-open-house-2026-11'?`${kind}/${mode}`:`campaigns/${campaign}/${kind}/${mode}`;
 const DESTINATION = 'https://www.redfin.com/CA/Los-Angeles/2961-Angus-St-90039/home/7063996';
 const BASE = 'https://marco-clean.onrender.com';
 const BRANDED_BASE = 'https://go.jwgre.com';
@@ -66,7 +68,7 @@ function installCampaignClickTracking(app, { supabase, requireAdmin, secret }) {
     try {
       const link = await readLink(req.params.token);
       if (!link || !MODES.has(link.mode)) return res.status(404).json({ error: 'Unknown link' });
-      const r = await storage().upload(`sent/${link.mode}/${link.recipientKey}.json`, Buffer.from(JSON.stringify({ ...link, messageSid: req.body.messageSid, sentAt: new Date().toISOString() })), { contentType: 'application/json', upsert: true });
+      const r = await storage().upload(`${eventPath(link.campaign, "sent", link.mode)}/${link.recipientKey}.json`, Buffer.from(JSON.stringify({ ...link, messageSid: req.body.messageSid, sentAt: new Date().toISOString() })), { contentType: 'application/json', upsert: true });
       if (r.error) throw Error('Send registration unavailable');
       res.json({ success: true });
     } catch { res.status(503).json({ error: 'Send registration unavailable' }); }
@@ -76,12 +78,12 @@ function installCampaignClickTracking(app, { supabase, requireAdmin, secret }) {
     if (!VALID_TOKEN.test(req.params.token)) return res.status(404).send('Link not found');
     try {
       const link = await readLink(req.params.token);
-      if (!link || link.campaign !== CAMPAIGN || !MODES.has(link.mode)) return res.status(404).send('Link not found');
+      if (!link || !CAMPAIGNS.has(link.campaign) || !MODES.has(link.mode)) return res.status(404).send('Link not found');
       if (req.method !== 'HEAD') {
         const kind = classifyRequest(String(req.get('user-agent') || ''), req.headers);
         const now = Date.now();
-        const event = { campaign: CAMPAIGN, mode: link.mode, recipientKey: link.recipientKey, kind, at: new Date(now).toISOString() };
-        const result = await storage().upload(`events/${link.mode}/${link.recipientKey}_${kind}_${now}_${crypto.randomUUID()}.json`, Buffer.from(JSON.stringify(event)), { contentType: 'application/json', upsert: false });
+        const event = { campaign: link.campaign, segment:link.segment||null, mode: link.mode, recipientKey: link.recipientKey, kind, at: new Date(now).toISOString() };
+        const result = await storage().upload(`${eventPath(link.campaign,"events",link.mode)}/${link.recipientKey}_${kind}_${now}_${crypto.randomUUID()}.json`, Buffer.from(JSON.stringify(event)), { contentType: 'application/json', upsert: false });
         if (result.error) console.error('[AngusTracking] click log unavailable');
       }
       return res.redirect(302, DESTINATION);
@@ -94,7 +96,7 @@ function installCampaignClickTracking(app, { supabase, requireAdmin, secret }) {
     const mode = req.query.mode || 'live';
     if (!MODES.has(mode)) return res.status(400).json({ error: 'Invalid mode' });
     try {
-      const [events, sent] = await Promise.all([list(`events/${mode}`), list(`sent/${mode}`)]);
+      const [events, sent] = await Promise.all([list(eventPath(CAMPAIGN,"events",mode)), list(eventPath(CAMPAIGN,"sent",mode))]);
       res.set('Cache-Control', 'no-store');
       res.json({ campaign: CAMPAIGN, mode, checkedAt: new Date().toISOString(), ...summarize(events, sent) });
     } catch { res.status(503).json({ error: 'Tracking report unavailable; counts are not zero' }); }

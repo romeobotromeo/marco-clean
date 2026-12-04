@@ -8,7 +8,7 @@ const PROPERTY={id:'2961-angus',version:'angus-owner-2026-12-04',facts:{
  open_house:'Open house Saturday December 5, 2026, 1–4 PM Pacific, and Sunday December 6, 2026, 2–4 PM Pacific.',
  design:'Owner-provided marketing details: designed by AD-published firm Gibson House; hillside estate with terraced gardens and an entirely new permitted approximately 3,200 SF renovation with designer details. For permit documents or scope verification, refer to Joshua.',
  listing:'The listing is https://www.redfin.com/CA/Los-Angeles/2961-Angus-St-90039/home/7063996',
- outreach:'This campaign presents 2961 Angus St to an SF Bay Area agent segment for potential Los Angeles client referrals and the December 5–6 open houses. Individual relationships and current phone ownership are not verified.'}};
+ outreach:'This campaign presents 2961 Angus St to separate SF Bay Area and Orange County, San Diego and Santa Barbara agent segments for potential Los Angeles client referrals and the December 5–6 open houses. Individual relationships and current phone ownership are not verified.'}};
 const PRIVATE_DIGITS='3234961451';
 function privacy(text){return !String(text).replace(/\D/g,'').includes(PRIVATE_DIGITS);}
 function stopIntent(text){return /^(stop|stopall|unsubscribe|cancel|end|quit|opt[ -]?out)[.!\s]*$/i.test(text.trim())||/\b(remove me|take me off|do not (text|contact|message)|don['’]?t (text|contact|message)|stop (texting|messaging|contacting)|wrong (number|person))\b/i.test(text);}

@@ -1,7 +1,7 @@
 const crypto=require('node:crypto');
 const {assertApproved,BUSINESS_PHONE}=require('./approval-gate.cjs');
 const {generateReply,stopIntent,PROPERTY,privacy}=require('./personality.cjs');
-const CAMPAIGN='campaign:2961-angus-open-house-2026-11';
+const CAMPAIGN='campaign:2961-angus-regional-2026-12';
 const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
 function approved(c,kind,to,now=Date.now()){assertApproved(c,{kind,campaign:CAMPAIGN,version:c.contentVersion,to,now});}
 function canReply(c,to,now=Date.now()){try{if(!c||c.repliesPaused||c.replyMode==='off')return false;if(c.replyMode==='test'){approved(c,'test',to,now);return to===(c.test?.to||BUSINESS_PHONE);}if(c.replyMode==='live'){approved({...c,paused:false},'bulk',to,now);return true;}return false;}catch{return false;}}
@@ -109,8 +109,10 @@ class Engine{
   if(c.replyMode!=='off'&&!c.repliesPaused)this.pollIncoming();
   if(c.paused||!c.bulk)return;
   await this.monitor();if((await this.holds()).length)return;
-  if(!this.manifest||this.manifestVersion!==c.contentVersion){this.manifest=await this.store.read('manifest');this.manifestVersion=c.contentVersion;for(const result of await this.records('results'))if(['accepted','rejected','suppressed','skipped_prior_campaign'].includes(result.state))this.seen.add(result.id);}
-  for(const job of this.manifest?.jobs||[]){if(this.inflight>=4)break;if(job.state!=='not_sent'||this.seen.has(job.id))continue;this.seen.add(job.id);this.inflight++;this.send({...job,kind:'bulk'}).then(outcome=>{if(outcome==='rate_limited')this.seen.delete(job.id);}).catch(e=>{this.lastError=e.message;this.seen.delete(job.id);}).finally(()=>this.inflight--);}
+  if(!this.manifest||this.manifestVersion!==c.contentVersion){this.manifest=await this.store.read('manifest');this.manifestVersion=c.contentVersion;this.completed=new Set();for(const result of await this.records('results'))if(['accepted','rejected','suppressed','skipped_prior_campaign'].includes(result.state)){this.seen.add(result.id);this.completed.add(result.id);}}
+  const stages=this.manifest?.stages||['default'];const stage=stages.find(s=>(this.manifest?.jobs||[]).some(j=>(j.stage||'default')===s&&j.state==='not_sent'&&!this.completed?.has(j.id)));
+  this.activeStage=stage||'complete';
+  for(const job of this.manifest?.jobs||[]){if((job.stage||'default')!==stage)continue;if(this.inflight>=4)break;if(job.state!=='not_sent'||this.seen.has(job.id))continue;this.seen.add(job.id);this.inflight++;this.send({...job,kind:'bulk'}).then(outcome=>{if(outcome==='rate_limited')this.seen.delete(job.id);if(['accepted','suppressed','skipped'].includes(outcome))this.completed.add(job.id);}).catch(e=>{this.lastError=e.message;this.seen.delete(job.id);}).finally(()=>this.inflight--);}
  }catch(e){this.lastError=e.message;}finally{this.busy=false;}}
  start(){this.timer=setInterval(()=>this.tick(),500);this.timer.unref();this.tick();}
 }
