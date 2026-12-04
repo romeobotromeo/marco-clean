@@ -110,6 +110,9 @@ class Engine{
   if(c.paused||!c.bulk)return;
   await this.monitor();if((await this.holds()).length)return;
   if(!this.manifest||this.manifestVersion!==c.contentVersion){this.manifest=await this.store.read('manifest');this.manifestVersion=c.contentVersion;this.completed=new Set();for(const result of await this.records('results'))if(['accepted','rejected','suppressed','skipped_prior_campaign'].includes(result.state)){this.seen.add(result.id);this.completed.add(result.id);}}
+  // Another worker can finish a claimed job during a rolling deployment.
+  // Reconcile durable terminal results when local work is exhausted; never resend claims.
+  if(this.inflight===0&&this.lastStageReconcile!==Math.floor(this.clock()/10000)){this.lastStageReconcile=Math.floor(this.clock()/10000);for(const result of await this.records('results'))if(['accepted','rejected','suppressed','skipped_prior_campaign'].includes(result.state)){this.seen.add(result.id);this.completed.add(result.id);}}
   const stages=this.manifest?.stages||['default'];const stage=stages.find(s=>(this.manifest?.jobs||[]).some(j=>(j.stage||'default')===s&&j.state==='not_sent'&&!this.completed?.has(j.id)));
   this.activeStage=stage||'complete';
   for(const job of this.manifest?.jobs||[]){if((job.stage||'default')!==stage)continue;if(this.inflight>=4)break;if(job.state!=='not_sent'||this.seen.has(job.id))continue;this.seen.add(job.id);this.inflight++;this.send({...job,kind:'bulk'}).then(async outcome=>{if(outcome==='rate_limited')this.seen.delete(job.id);if(['accepted','suppressed','skipped'].includes(outcome))this.completed.add(job.id);else if(outcome==='held'){const result=await this.store.read('results/'+job.id);if(result?.state==='rejected')this.completed.add(job.id);}}).catch(e=>{this.lastError=e.message;this.seen.delete(job.id);}).finally(()=>this.inflight--);}
