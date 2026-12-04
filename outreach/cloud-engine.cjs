@@ -10,7 +10,18 @@ class Engine{
  constructor({store,provider,contacts,openai,tracking,clock=()=>Date.now()}){Object.assign(this,{store,provider,contacts,openai,tracking,clock});this.inflight=0;this.busy=false;this.heartbeat=null;this.lastError=null;this.manifest=null;this.seen=new Set();this.incomingSeen=new Set();}
  async config(){const c=await this.store.read('config');if(!c)throw Error('Outreach configuration not initialized');return c;}
  async hold(reason){const at=new Date(this.clock()).toISOString();await this.store.create('holds/'+this.clock()+'-'+crypto.randomUUID(),{reason,at});this.lastError=reason;}
- async holds(){const names=await this.store.list('holds');const clears=new Set(await this.store.list('cleared-holds'));return names.filter(n=>!clears.has(n));}
+ async holds(){
+  const names=await this.store.list('holds'),clears=new Set(await this.store.list('cleared-holds'));
+  const active=names.filter(n=>!clears.has(n));
+  const c=await this.config();
+  // Historical bulk opt-out holds remain effective for all bulk. A fresh owner-only
+  // test can proceed without clearing that hold or granting any bulk permission.
+  if(c.replyMode!=='test'||c.bulk||!c.test)return active;
+  try{approved(c,'test',c.test.to||BUSINESS_PHONE,this.clock());}catch{return active;}
+  const remaining=[];
+  for(const n of active){const h=await this.store.read('holds/'+n);if(h?.reason==='Opt-outs reached review threshold'&&Date.parse(h.at)<Date.parse(c.test.confirmedAt))continue;remaining.push(n);}
+  return remaining;
+ }
  async ensureReady(c,job){if((await this.holds()).length)throw Error('Worker held for review');approved(c,job.kind,job.to,this.clock());if(job.kind==='bulk'&&(this.clock()<Date.parse(c.startAt)||this.clock()>=Date.parse(c.cutoffAt)))throw Error('Outside approved bulk window');if(await this.contacts.suppressed(job.to))throw Error('suppressed');if(job.kind==='reply'&&!canReply(c,job.to,this.clock()))throw Error('Replies not approved');}
  async send(job){
   const id=job.id;if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid job ID');
