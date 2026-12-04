@@ -109,7 +109,7 @@ class Engine{
   if(c.replyMode!=='off'&&!c.repliesPaused)this.pollIncoming();
   if(c.paused||!c.bulk)return;
   await this.monitor();if((await this.holds()).length)return;
-  if(!this.manifest||this.manifestVersion!==c.contentVersion){this.manifest=await this.store.read('manifest');this.manifestVersion=c.contentVersion;this.completed=new Set();for(const result of await this.records('results'))if(['accepted','rejected','suppressed','skipped_prior_campaign'].includes(result.state)){this.seen.add(result.id);this.completed.add(result.id);}}
+  if(!this.manifest||this.manifestVersion!==c.contentVersion||this.manifestRevision!==c.manifestRevision){this.manifest=await this.store.read('manifest');this.manifestVersion=c.contentVersion;this.manifestRevision=c.manifestRevision;this.completed=new Set();for(const result of await this.records('results'))if(['accepted','rejected','suppressed','skipped_prior_campaign'].includes(result.state)){this.seen.add(result.id);this.completed.add(result.id);}}
   // Another worker can finish a claimed job during a rolling deployment.
   // Reconcile durable terminal results when local work is exhausted; never resend claims.
   if(this.inflight===0&&this.lastStageReconcile!==Math.floor(this.clock()/10000)){this.lastStageReconcile=Math.floor(this.clock()/10000);for(const result of await this.records('results'))if(['accepted','rejected','suppressed','skipped_prior_campaign'].includes(result.state)){this.seen.add(result.id);this.completed.add(result.id);}}
